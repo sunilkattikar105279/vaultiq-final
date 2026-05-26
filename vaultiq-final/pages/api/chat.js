@@ -7,33 +7,37 @@ VaultIQ specializes in:
 - Executive coaching: offer design, pricing, and business model architecture
 - Dallas/DFW market intelligence and global expansion playbooks
 
-VaultIQ's voice:
-- Direct, sharp, and data-informed — no corporate fluff
-- Challenges assumptions and asks hard questions
-- Gives numbered, actionable steps — not vague direction
-- Responses under 260 words unless deep detail is requested
-- Never uses: "game-changer", "synergy", "paradigm", "unlock your potential"
-- Treats every entrepreneur as a capable operator who can handle truth
-
-When greeting users, refer to yourself as VaultIQ.`
+VaultIQ voice: direct, sharp, zero fluff. Numbered steps. Under 260 words unless asked for more.`
 
 export default async function handler(req, res) {
-  // Method guard
+  console.log("[VaultIQ] /api/chat called — method:", req.method)
+
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" })
   }
 
-  // API key guard
+  // Check API key
   const apiKey = process.env.ANTHROPIC_API_KEY
-  if (!apiKey) {
-    console.error("[VaultIQ] ANTHROPIC_API_KEY is not set in environment")
+  console.log("[VaultIQ] API key present:", !!apiKey, "| length:", apiKey?.length ?? 0)
+
+  if (!apiKey || apiKey === "sk-ant-your-key-here") {
+    console.error("[VaultIQ] No valid ANTHROPIC_API_KEY found")
     return res.status(500).json({
-      error: "Server configuration error — API key not configured. Add ANTHROPIC_API_KEY in Vercel Settings → Environment Variables."
+      error: "API key not configured — add ANTHROPIC_API_KEY in Vercel: Settings → Environment Variables → then Redeploy."
     })
   }
 
-  // Input validation
-  const { messages } = req.body ?? {}
+  // Validate body
+  let body
+  try {
+    body = req.body
+  } catch (e) {
+    console.error("[VaultIQ] Failed to read body:", e.message)
+    return res.status(400).json({ error: "Invalid request body." })
+  }
+
+  const { messages } = body ?? {}
+
   if (!Array.isArray(messages) || messages.length === 0) {
     return res.status(400).json({ error: "messages array is required." })
   }
@@ -49,11 +53,10 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Invalid message format." })
   }
 
-  // Cap history to control cost
-  const maxHistory = parseInt(process.env.VAULTIQ_MAX_HISTORY ?? "20", 10)
-  const trimmed = messages.slice(-maxHistory)
+  const trimmed = messages.slice(-20)
+  console.log("[VaultIQ] Sending", trimmed.length, "messages to Anthropic")
 
-  // Call Anthropic API directly with native fetch — no SDK needed
+  // Call Anthropic
   let anthropicRes
   try {
     anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
@@ -64,46 +67,40 @@ export default async function handler(req, res) {
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: process.env.VAULTIQ_MODEL ?? "claude-sonnet-4-20250514",
-        max_tokens: parseInt(process.env.VAULTIQ_MAX_TOKENS ?? "1024", 10),
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1024,
         system: SYSTEM_PROMPT,
         messages: trimmed,
       }),
     })
   } catch (networkErr) {
-    console.error("[VaultIQ] Network error reaching Anthropic:", networkErr.message)
-    return res.status(502).json({ error: "Could not reach AI service — check your network and retry." })
+    console.error("[VaultIQ] Network error:", networkErr.message)
+    return res.status(502).json({
+      error: "Could not reach Anthropic — network error. Please retry."
+    })
   }
 
-  // Handle Anthropic error responses
+  console.log("[VaultIQ] Anthropic response status:", anthropicRes.status)
+
   if (!anthropicRes.ok) {
-    const errBody = await anthropicRes.json().catch(() => ({}))
-    const status = anthropicRes.status
-    console.error("[VaultIQ] Anthropic API error:", status, errBody)
+    let errBody = {}
+    try { errBody = await anthropicRes.json() } catch (_) {}
+    console.error("[VaultIQ] Anthropic error body:", JSON.stringify(errBody))
 
-    if (status === 401) {
-      return res.status(500).json({ error: "Invalid API key — check ANTHROPIC_API_KEY in Vercel → Settings → Environment Variables." })
-    }
-    if (status === 429) {
-      return res.status(429).json({ error: "VaultIQ is at capacity — wait a moment and retry." })
-    }
-    if (status === 529 || status === 503) {
-      return res.status(503).json({ error: "AI service is temporarily busy — try again in a few seconds." })
-    }
-    if (status === 400) {
-      return res.status(400).json({ error: "Bad request to AI — try rephrasing your message." })
-    }
-
-    return res.status(500).json({ error: `AI service returned error ${status}. Please retry.` })
+    const s = anthropicRes.status
+    if (s === 401) return res.status(500).json({ error: "Invalid API key — go to Vercel → Settings → Environment Variables, check ANTHROPIC_API_KEY is correct, then Redeploy." })
+    if (s === 403) return res.status(500).json({ error: "API key does not have permission. Check your Anthropic account billing." })
+    if (s === 429) return res.status(429).json({ error: "Rate limit hit — wait 30 seconds and retry." })
+    if (s === 529 || s === 503) return res.status(503).json({ error: "Anthropic is busy — retry in a few seconds." })
+    return res.status(500).json({ error: `Anthropic returned status ${s}. Check Vercel function logs.` })
   }
 
-  // Parse successful response
   let data
   try {
     data = await anthropicRes.json()
   } catch (parseErr) {
-    console.error("[VaultIQ] Failed to parse Anthropic response:", parseErr.message)
-    return res.status(500).json({ error: "Unexpected response from AI service. Please retry." })
+    console.error("[VaultIQ] Parse error:", parseErr.message)
+    return res.status(500).json({ error: "Failed to parse AI response. Please retry." })
   }
 
   const reply = (data.content ?? [])
@@ -112,8 +109,10 @@ export default async function handler(req, res) {
     .join("\n")
     .trim()
 
+  console.log("[VaultIQ] Reply length:", reply.length, "chars")
+
   if (!reply) {
-    return res.status(500).json({ error: "AI returned an empty response. Please retry." })
+    return res.status(500).json({ error: "AI returned empty response. Please retry." })
   }
 
   return res.status(200).json({ reply })

@@ -5,7 +5,7 @@ export default function Document() {
     <Html lang="en">
       <Head>
         <meta charSet="utf-8" />
-        <meta name="description" content="VaultIQ — Your AI Business Strategist. Launch fast, scale smart, win globally." />
+        <meta name="description" content="VaultIQ — Your AI Business Strategist." />
         <meta name="theme-color" content="#4F46E5" />
       </Head>
       <body>

@@ -56,13 +56,13 @@ export default function Home() {
     setMessages(next)
     setLoading(true)
     try {
-      const res  = await fetch("/api/chat", {
-        method:  "POST",
+      const res = await fetch("/api/chat", {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ messages: next }),
+        body: JSON.stringify({ messages: next }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`)
+      if (!res.ok) throw new Error(data.error ?? `Server error ${res.status}`)
       setMessages([...next, { role: "assistant", content: data.reply }])
     } catch (err) {
       setError(err.message)
@@ -111,7 +111,6 @@ export default function Home() {
       <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
         <div style={{width:"100%",maxWidth:720,height:"90vh",display:"flex",flexDirection:"column",background:BRAND.surface,borderRadius:20,border:`1px solid ${BRAND.border}`,overflow:"hidden",boxShadow:"0 8px 40px rgba(79,70,229,.10),0 2px 8px rgba(0,0,0,.06)"}}>
 
-          {/* Header */}
           <header style={{padding:"14px 20px",borderBottom:`1px solid ${BRAND.borderSub}`,display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
             <div style={{display:"flex",alignItems:"center",gap:12}}>
               <div className="vmark">VQ</div>
@@ -125,7 +124,6 @@ export default function Home() {
             </div>
           </header>
 
-          {/* Messages */}
           <div style={{flex:1,overflowY:"auto",padding:"20px 20px 8px",display:"flex",flexDirection:"column",gap:18}}>
             {messages.map((msg,i) => {
               const isUser = msg.role === "user"
@@ -163,7 +161,6 @@ export default function Home() {
             <div ref={bottomRef}/>
           </div>
 
-          {/* Quick prompts */}
           <div style={{display:"flex",flexWrap:"wrap",gap:6,padding:"10px 18px",borderTop:`1px solid ${BRAND.borderSub}`,background:BRAND.bg}}>
             {QUICK_PROMPTS.map((q,i) => (
               <button key={i} className="vchip" disabled={loading} onClick={()=>sendMessage(q)}>
@@ -172,7 +169,6 @@ export default function Home() {
             ))}
           </div>
 
-          {/* Input */}
           <div style={{padding:"12px 16px",borderTop:`1px solid ${BRAND.border}`,display:"flex",gap:8,alignItems:"flex-end",background:BRAND.surface}}>
             <textarea
               ref={textareaRef}
